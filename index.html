@@ -10,7 +10,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: radial-gradient(circle at 50% 0, #4a2d55, #1c1120 70%) fixed; color: #fff; font-family: 'Fredoka', system-ui, sans-serif; user-select: none; overflow: hidden; }
   /* el mapa ocupa todo lo que deja libre el panel de abajo */
-  #app { --w: min(calc(100vw - 16px), calc((100dvh - 208px) * 16 / 9)); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px; height: 100dvh; }
+  #app { --w: min(calc(100vw - 16px), calc((100dvh - 208px) * var(--ar, 1.7778))); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px; height: 100dvh; }
   #stage { width: var(--w); flex: none; }
   #bottom { width: max(var(--w), min(calc(100vw - 16px), 820px)); display: grid; grid-template-columns: 1fr; grid-template-areas: "shop" "info"; gap: 6px 10px; align-items: center; }
   #play { display: contents; }
@@ -33,16 +33,8 @@
   #info { grid-area: info; }
   kbd { display: inline-block; font: 800 9px Fredoka, system-ui; background: linear-gradient(#0007, #0004); border: 1px solid #fff5; border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-left: 4px; vertical-align: middle; text-shadow: none; }
   body.menu #bottom { display: none; }
-  body.menu #app { --w: min(calc(100vw - 16px), calc((100dvh - 16px) * 16 / 9)); justify-content: center; }
+  body.menu #app { --w: min(calc(100vw - 16px), calc((100dvh - 16px) * var(--ar, 1.7778))); justify-content: center; }
   #shop kbd { position: absolute; top: 3px; left: 3px; margin: 0; min-width: 15px; height: 15px; line-height: 13px; border-radius: 50%; padding: 0; text-align: center; background: linear-gradient(#ffe08a, #b8862e); color: #3a2045; border-color: #fff6; text-shadow: none; }
-  /* pantallas verticales (celular): todo en una columna */
-  @media (max-aspect-ratio: 1/1) {
-    body { overflow: auto; }
-    #app { --w: calc(100vw - 16px); height: auto; }
-    #bottom { width: var(--w); }
-    #shop { grid-template-columns: repeat(4, 1fr) !important; }
-    kbd { display: none; }
-  }
   .bar { display: flex; gap: 6px; padding: 4px; align-items: stretch; }
   .stat { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1.5px solid transparent; background: linear-gradient(180deg, #3d2547, #24142b) padding-box, linear-gradient(180deg, #e8c46a, #6e4a14) border-box; box-shadow: inset 0 2px 6px #0007, 0 3px 8px #0006; border-radius: 12px; padding: 6px; text-align: center; font-weight: 800; font-size: 15px; text-shadow: 0 1px 0 #000; }
   button { font: inherit; color: #fff; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1.5px solid transparent; border-radius: 12px; padding: 6px 6px; cursor: pointer; font-weight: 800; font-size: 13px; letter-spacing: .2px; text-shadow: 0 1px 1px #000a;
@@ -264,7 +256,7 @@
   @keyframes pop { from { transform: scale(.4); opacity: 0; } }
   @keyframes shrink { from { width: 100%; } to { width: 0; } }
   @keyframes spinRays { to { transform: rotate(360deg); } }
-  #towerMenu { position: absolute; z-index: 3; transform: translateX(-50%); display: flex; gap: 4px; z-index: 2; background: #2b1d2fee; padding: 4px; border-radius: 12px; box-shadow: 0 4px 10px #0007; }
+  #towerMenu { position: absolute; z-index: 3; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 8px); gap: 4px; z-index: 2; background: #2b1d2fee; padding: 4px; border-radius: 12px; box-shadow: 0 4px 10px #0007; }
   #towerMenu button { white-space: nowrap; padding: 6px 8px; font-size: 13px; }
   #towerMenu button.spec { white-space: normal; width: 150px; flex-direction: column; gap: 1px; line-height: 1.2; background: linear-gradient(180deg, #8e5aa0, #4b2b58) padding-box, linear-gradient(180deg, #fff6c8, #ffc533 50%, #b87400) border-box; }
   #towerMenu button.spec small { font-size: 10.5px; font-weight: 600; opacity: .9; }
@@ -274,6 +266,65 @@
   #overlay h1 { font-size: 28px; }
   #overlay p { font-size: 14px; line-height: 1.5; }
   #overlay button { width: min(100%, 320px); padding: 12px; font-size: 15px; background: linear-gradient(180deg, #ff86a8, #d9577f 55%, #a3324f) padding-box, linear-gradient(180deg, #fff3b0, #c79100 50%, #6e4a14) border-box; }
+  /* pantallas verticales (celular de pie): tablero alto, barra de madera en dos filas y tienda en dos filas */
+  @media (max-aspect-ratio: 1/1) {
+    #app { --w: min(calc(100vw - 12px), calc((100dvh - 305px) * var(--ar, .75))); gap: 6px; padding: 6px; }
+    body.menu #app { --w: min(calc(100vw - 12px), calc((100dvh - 12px) * var(--ar, .75))); }
+    #bottom { width: calc(100vw - 12px); gap: 4px; }
+    #shop { grid-template-columns: repeat(6, 1fr) !important; gap: 4px; }
+    #shop button { font-size: 10px; padding: 2px 1px 3px; }
+    #shop button.first-trap { margin-left: 0; }
+    #shop img { width: 28px; height: 28px; }
+    #shop .plate { width: 34px; height: 30px; }
+    #shop .price { padding: 0 5px 0 2px; }
+    #shop .hits .ic { width: 10px; height: 10px; }
+    #info { font-size: 11px; padding: 4px 6px; line-height: 1.3; }
+    kbd, .keys { display: none !important; }
+    #topbar { grid-template-columns: auto 1fr; grid-template-areas: "l r" "c c"; height: auto; gap: 6px; padding: 6px 6px 19px; }
+    .tbL { grid-area: l; gap: 4px; }
+    .tbR { grid-area: r; gap: 4px; }
+    .tbC { grid-area: c; justify-self: stretch; justify-content: center; }
+    #topbar button { height: 34px; padding: 0 8px; font-size: 12px; }
+    #topbar button.round { width: 34px; }
+    #topbar #bWave { min-width: 0; width: 100%; height: 36px !important; padding: 0 10px; font-size: 14px; }
+    #topbar #drawBar { width: 100%; gap: 4px; }
+    #topbar #drawBar button { height: 36px !important; padding: 0 8px; font-size: 12px; }
+    #topbar #drawBar #bOk { flex: 1; padding: 0 8px; font-size: 13px; }
+    #topbar #bSwat { width: 38px; height: 38px; margin-right: 0; }
+    #topbar #bSwat .ic { width: 22px; height: 22px; }
+    #topbar .chip { font-size: 12px; padding: 3px 7px 3px 4px; gap: 3px; }
+    #topbar .chip .ic { width: 15px; height: 15px; }
+    #towerMenu button { font-size: 12px; padding: 5px 7px; }
+    #towerMenu button.spec { width: 128px; }
+  }
+  /* celular acostado (pantalla ancha pero bajita): barra y tienda compactas para que el tablero sea grande */
+  @media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+    #app { --w: min(calc(100vw - 12px), calc((100dvh - 140px) * var(--ar, 1.7778))); gap: 4px; padding: 4px; }
+    #bottom { width: calc(100vw - 12px); }
+    #topbar { height: 50px; padding: 3px 8px 13px; gap: 6px; }
+    #topbar button { height: 30px; padding: 0 9px; font-size: 12px; }
+    #topbar button.round { width: 30px; }
+    #topbar #bWave { min-width: 180px; height: 30px !important; font-size: 13px; }
+    #topbar #drawBar button { height: 30px !important; padding: 0 9px; font-size: 12px; }
+    #topbar #bSwat { width: 34px; height: 34px; }
+    #topbar #bSwat .ic { width: 20px; height: 20px; }
+    #topbar .chip { font-size: 12px; padding: 2px 7px 2px 4px; }
+    #topbar .chip .ic { width: 15px; height: 15px; }
+    #xpBar { height: 9px; bottom: 2px; }
+    #xpBar span { font-size: 8px; line-height: 8px; }
+    #shop { gap: 4px; }
+    #shop button { font-size: 10px; padding: 1px 1px 2px; }
+    #shop img { width: 24px; height: 24px; }
+    #shop .plate { width: 30px; height: 26px; }
+    #info { display: none; }
+    kbd, .keys { display: none !important; }
+  }
+  /* celulares muy angostos: botones redondos más chicos y sin el contador de puntos */
+  @media (max-aspect-ratio: 1/1) and (max-width: 370px) {
+    #hScore { display: none !important; }
+    #topbar button.round { width: 30px; height: 30px; }
+    #topbar #bSpeed { padding: 0 6px; }
+  }
 </style>
 </head>
 <body>
@@ -352,7 +403,17 @@
   </div>
 </div>
 <script>
-const CELL = 60, COLS = 16, ROWS = 9, W = COLS * CELL, H = ROWS * CELL;
+// En pantallas anchas (PC) el tablero es horizontal, 16×9; en pantallas de pie (celular) es vertical, 9×12.
+// Se decide al empezar cada partida; si giras el celular a mitad de partida, el tablero se mantiene y se acomoda.
+const CELL = 60;
+let COLS = 16, ROWS = 9, W = COLS * CELL, H = ROWS * CELL;
+const wantTall = () => innerHeight > innerWidth;
+function setBoard() {
+  const tall = wantTall();
+  COLS = tall ? 9 : 16; ROWS = tall ? 12 : 9; W = COLS * CELL; H = ROWS * CELL;
+  document.documentElement.style.setProperty('--ar', COLS / ROWS);
+}
+setBoard();
 // El camino es una lista de casillas desde la entrada hasta el pastel. Se alarga con pisos de la tragaperras.
 // Camino inicial al azar: entra por un borde y avanza en tramos rectos, sin tocarse a sí mismo.
 function randomRoad() {
@@ -498,7 +559,7 @@ function pickPerks(n) {
 
 const $ = id => document.getElementById(id);
 let ctx = $('c').getContext('2d');
-// El mapa se calcula en 960×540, pero se dibuja a la resolución real de la pantalla para verse nítido.
+// El mapa se calcula en 960×540 (o 540×720 de pie), pero se dibuja a la resolución real de la pantalla para verse nítido.
 let VIEW_K = 1, QUALITY = 2; // QUALITY = resolución máxima; baja sola si el juego va lento
 let frameMs = 0, frameN = 0, slowSince = 0;
 function adaptQuality(ms) {
@@ -512,7 +573,7 @@ function adaptQuality(ms) {
 function fitCanvas() {
   const c = $('c'), dpr = Math.min(3, window.devicePixelRatio || 1);
   const k = Math.max(1, Math.min(QUALITY, (c.clientWidth * dpr) / W)), w = Math.round(W * k);
-  if (c.width !== w) { c.width = w; c.height = Math.round(H * k); }
+  if (c.width !== w || c.height !== Math.round(H * k)) { c.width = w; c.height = Math.round(H * k); }
   VIEW_K = c.width / W;
 }
 const I = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -622,6 +683,7 @@ function unlock(id) {
 try { best = +localStorage.getItem('pastel-best') || 0; } catch {}
 
 function reset(opts = {}) {
+  setBoard();
   const daily = opts.daily ? todayKey() : null, lv = opts.level != null ? CAMPAIGN[opts.level] : null;
   const mod = daily ? dailyMod() : lv ? lv.mod : {};
   let road, air;
@@ -1081,6 +1143,12 @@ function fitOverlay() {
 }
 const fitZoom = () => parseFloat($('fit')?.style.zoom) || 1;
 addEventListener('resize', fitOverlay);
+addEventListener('resize', () => {
+  if (wantTall() === ROWS > COLS) return;
+  const fresh = !G.active && G.wave === 0 && !G.towers.length && !G.traps.length && G.campaign == null && !G.daily;
+  if (document.body.classList.contains('menu')) reset();
+  else if (fresh) { reset(); G.paused = !$('overlay').hidden; }
+});
 function roulette() {
   const { won, pick, jackpot } = spinPlan();
   const icons = [...PERKS.map(p => prizeImg(p)), prizeImg({ floor:true })];
@@ -2576,7 +2644,7 @@ const THEMES = [
 ];
 const themeIdx = () => G.campaign != null ? CAMPAIGN[G.campaign].theme : Math.floor(G.wave / 10) % THEMES.length;
 function terrain() {
-  const T = THEMES[themeIdx()], key = G.road.join(';') + T.n + VIEW_K;
+  const T = THEMES[themeIdx()], key = G.road.join(';') + T.n + VIEW_K + W;
   if (terrainCache.key === key) return terrainCache.canvas;
   terrainCache.key = key;
   const c = terrainCache.canvas; c.width = Math.round(W * VIEW_K); c.height = Math.round(H * VIEW_K);
@@ -2811,9 +2879,11 @@ function hud() {
   const menu = $('towerMenu');
   menu.hidden = !t || G.paused || !!G.draft;
   if (!menu.hidden) {
-    const below = t.y + 34 + 44 < H;
-    menu.style.left = Math.max(10, Math.min(90, t.x / W * 100)) + '%';
-    menu.style.top = ((below ? t.y + 32 : t.y - 32 - 44) / H * 100) + '%';
+    const f = $('field'), fw = f.clientWidth, fh = f.clientHeight, sc = fw / W;
+    const mw = menu.offsetWidth || 200, mh = menu.offsetHeight || 44, tx = t.x * sc, ty = t.y * sc;
+    const below = ty + 32 * sc + mh < fh;
+    menu.style.left = Math.max(mw / 2 + 4, Math.min(fw - mw / 2 - 4, tx)) + 'px';
+    menu.style.top = Math.max(2, below ? ty + 32 * sc : ty - 32 * sc - mh) + 'px';
     const choose = needsSpec(t);
     $('tmUp').hidden = choose; $('tmA').hidden = $('tmB').hidden = !choose;
     if (choose) for (const sp of ['a', 'b']) {
