@@ -477,7 +477,7 @@ function loadPath(road) {
   PATHLEN = length(GROUND); AIRLEN = length(AIR);
   onPath = new Set(road.map(c => c.join(',')));
 }
-const isFree = (x, y, used) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !used.has(x + ',' + y);
+const isFree = (x, y, used) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !used.has(x + ',' + y) && !(G?.mine && G.mine.cx === x && G.mine.cy === y);
 const exits = (cell, used) => DIRS.map(([dx, dy]) => [cell[0] + dx, cell[1] + dy]).filter(([x, y]) => isFree(x, y, used));
 const usedBy = cells => new Set(cells.map(c => c.join(',')));
 // Hay espacio si se puede poner al menos una casilla sin quedar encerrado.
@@ -667,6 +667,7 @@ const ACH = [
   { id:'daily',    n:'Retador diario',       d:'Juega un desafío diario', c:5 },
   { id:'bestiary', n:'Entomólogo',           d:'Descubre todos los bichos', c:15 },
   { id:'colonia',  n:'Rival digno',          d:'Haz que la colonia se adapte a tus defensas', c:5 },
+  { id:'mina5',    n:'Fiebre del oro',       d:'Mejora la mina hasta el nivel 5', c:10 },
   { id:'campaign', n:'Héroe de la pastelería', d:'Termina la campaña', c:50 },
 ];
 function unlock(id) {
@@ -693,7 +694,7 @@ function reset(opts = {}) {
   G = { lives:life, maxLives:life, cakeHit:0, coins:110 + 25 * lvl('coins') + (mod.coins || 0), bossKills:0, mod, daily, campaign:lv ? opts.level : null, trapKills:0, cakeHurt:false, wave:0, score:0, combo:0, comboT:0, towers:[], foes:[], shots:[], fx:[], queue:[], spawnT:0,
         active:false, auto:0, road, air, draft:null, hover:null, moving:false, noFloor:1, weak:1, tough:1, paused:true, over:false, speed:1, pick:null, sel:null,
         traps:[], events:[], strike:null, storm:null, stormAt:0, xpLvl:1, xp:0, spins:0, evAt:0, evKind:null, swat:false, swatCd:mod.noSwat ? 1e9 : 0, swatMax:20 * Math.pow(.85, lvl('swat')), swatPower:1 + .25 * lvl('swat'), dmg:mod.dmg || 1, haste:1, range:1, gold:1, shake:0 };
-  G.resist = []; G.dmgBy = {};
+  G.resist = []; G.dmgBy = {}; G.mine = null; G.placingMine = false;
   loadPath(road);
 }
 // Partida nueva desde un botón: la ventana ya se cerró, así que empieza sin pausa.
@@ -831,8 +832,46 @@ function waveList(w) {
   if (G && G.campaign != null && CAMPAIGN[G.campaign].finalBoss && w === CAMPAIGN[G.campaign].waves) q.push('reyhormiga'); // jefe final
   return q;
 }
+// ---------- Mina de oro ----------
+// Solo sale en la tragaperras: en cada tirada hay un 50% de que aparezca en uno de los 3 rodillos.
+// La primera vez se coloca en el césped; las siguientes la mejoran. Da monedas cada segundo mientras hay oleada.
+const MINE_CHANCE = .5, MINE_MAX = 5;
+const canMineDrop = () => !G.placingMine && (!G.mine || G.mine.lvl < MINE_MAX);
+const MINE_PRIZE = () => ({ mine:true, r:'r', t:'Mina de oro',
+  d:G.mine ? `Mejora tu mina: ${G.mine.lvl + 1} monedas por segundo` : 'Pon una mina en el césped: 1 moneda por segundo en cada oleada',
+  f:g => {
+    if (!g.mine) {
+      g.placingMine = true; g.pick = null; g.sel = null; g.swat = false;
+      text(W / 2, H * .35, 'Toca una casilla de césped para poner tu mina', '#ffd34d', 20, true);
+      return;
+    }
+    g.mine.lvl = Math.min(MINE_MAX, g.mine.lvl + 1); g.mine.upAt = performance.now();
+    dust(g.mine.x, g.mine.y, ['#ffd34d', '#fff59d', '#ffffff'], 16, 140);
+    text(W / 2, H * .35, `¡Mina nivel ${g.mine.lvl}! +${g.mine.lvl} monedas por segundo`, '#ffd34d', 22, true);
+    if (g.mine.lvl >= MINE_MAX) unlock('mina5');
+  } });
+const mineAt = (cx, cy) => !!G.mine && G.mine.cx === cx && G.mine.cy === cy;
+function placeMine(x, y, cx, cy) {
+  if (onPath.has(cx + ',' + cy) || isCake(cx, cy) || G.towers.some(t => t.cx === cx && t.cy === cy) || G.traps.some(t => t.cx === cx && t.cy === cy))
+    return text(x, y, 'Ponla en una casilla libre de césped', '#fff', 14);
+  G.mine = { cx, cy, x:(cx + .5) * CELL, y:(cy + .5) * CELL, lvl:1, t:0, upAt:performance.now() };
+  G.placingMine = false;
+  dust(G.mine.x, G.mine.y + 14, ['#a1887f', '#ffd34d', '#ffffff'], 16);
+  text(G.mine.x, G.mine.y - 36, '¡Mina lista! +1 moneda por segundo', '#ffd34d', 15, true);
+  [392, 523, 659].forEach((f, k) => setTimeout(() => beep(f, .1, 'triangle', .08), k * 80));
+}
+// solo produce durante las oleadas (así no conviene esperar sin jugar)
+function updateMine(dt) {
+  const m = G.mine;
+  if (!m || !G.active) return;
+  if ((m.t += dt) < 1) return;
+  m.t -= 1; G.coins += m.lvl;
+  text(m.x, m.y - 34, `+${m.lvl}`, '#ffd34d', 14);
+  if (Math.random() < .4) flyCoin(m.x, m.y - 10);
+  beep(1300 + m.lvl * 80, .03, 'triangle', .02);
+}
 function startWave() {
-  if (G.active || G.paused || G.over || G.draft) return;
+  if (G.active || G.paused || G.over || G.draft || G.placingMine) return;
   if (G.auto > 0) { const b = Math.ceil(G.auto) * 2; G.coins += b; text(W / 2, H * .55, `¡Valiente! +${b} monedas`, '#ffd34d', 22); }
   G.wave++; G.active = true; G.auto = 0; G.moving = false;
   G.events = []; G.evAt = 0;
@@ -1048,6 +1087,7 @@ function update(dt) {
   }
 
   updateTraps(dt);
+  updateMine(dt);
   updateEvents(dt);
   updateStrike(dt);
   updateStorm(dt);
@@ -1129,6 +1169,7 @@ function spinPlan() {
   if (!n && G.noFloor >= 1) n = 1;
   n = Math.min(n, roads.length);
   const won = shuffle([...roads.slice(0, n), ...pickPerks(3 - n)]);
+  if (canMineDrop() && Math.random() < MINE_CHANCE) won[won.findIndex(p => !p.floor)] = MINE_PRIZE();
   return { won, pick:Math.floor(Math.random() * 3) };
 }
 const hadFloor = won => G.noFloor = won.some(p => p.floor) ? 0 : G.noFloor + 1;
@@ -1151,7 +1192,7 @@ addEventListener('resize', () => {
 });
 function roulette() {
   const { won, pick, jackpot } = spinPlan();
-  const icons = [...PERKS.map(p => prizeImg(p)), prizeImg({ floor:true })];
+  const icons = [...PERKS.map(p => prizeImg(p)), prizeImg({ floor:true }), prizeImg({ t:'Mina de oro' })];
   const lights = `<div class="lights">${'<i></i>'.repeat(12)}</div>`;
   const o = $('overlay');
   o.className = '';
@@ -1646,6 +1687,8 @@ function clickMap(x, y) {
     return;
   }
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+  if (G.placingMine) return placeMine(x, y, cx, cy);
+  if (mineAt(cx, cy)) { G.sel = null; return text(G.mine.x, G.mine.y - 36, `Mina nivel ${G.mine.lvl}: +${G.mine.lvl} monedas/s` + (G.mine.lvl < MINE_MAX ? ' · se mejora en la tragaperras' : ' · ¡al máximo!'), '#ffd34d', 13); }
   const found = G.towers.find(t => t.cx === cx && t.cy === cy);
   if (found) { if (canMerge(G.sel, found)) merge(found, G.sel); else G.sel = found; return; }
   if (G.sel) { G.sel = null; return; }
@@ -1921,6 +1964,7 @@ const PERK_DRAW = {
     ctx.fillStyle = '#43a047'; poly([[16, 26], [26, 14], [36, 26], [30, 26], [30, 38], [22, 38], [22, 26]].map(([a, b]) => [a - 4, b - 22])); ctx.fill();
   },
 };
+PERK_DRAW['Mina de oro'] = () => drawMine(0, 0, 3, 0);
 const PERK_IMG = {};
 function perkIcons() {
   for (const k of Object.keys(PERK_DRAW)) {
@@ -2742,6 +2786,7 @@ function draw() {
   if (G.cakeHit > 0) { ctx.globalAlpha = G.cakeHit; ctx.fillStyle = '#ff1744'; circle(end.x, end.y, 30); ctx.fill(); ctx.globalAlpha = 1; }
 
   for (const tr of G.traps) drawTrap(tr);
+  if (G.mine) drawMine(G.mine.x, G.mine.y, G.mine.lvl, G.active, G.mine.upAt, true);
   if (G.sel) { ctx.fillStyle = '#ffffff33'; circle(G.sel.x, G.sel.y, towerRange(G.sel)); ctx.fill(); }
   const dragging = G.drag && G.drag.moved ? G.drag.t : null, src = dragging || G.sel;
   for (const t of [...G.towers].sort((a, b) => a.y - b.y)) {
@@ -2815,6 +2860,45 @@ function drawColony() {
   ctx.restore();
 }
 
+// Mina: montículo de roca con túnel, vagoneta con pepitas (más pepitas con más nivel) y un pico que trabaja.
+function drawMine(x, y, lvl = 1, working = false, upAt = 0, label = false) {
+  const now = performance.now() / 1000, up = upAt ? (performance.now() - upAt) / 1000 : 9;
+  ctx.save(); ctx.translate(x, y);
+  if (up < .5) { const k = 1 + Math.sin(up / .5 * Math.PI) * .18; ctx.translate(0, 14); ctx.scale(k, k); ctx.translate(0, -14 - Math.sin(up / .5 * Math.PI) * 6); }
+  ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(2, 18, 28, 9, 0, 0, Math.PI * 2); ctx.fill();
+  const g = ctx.createLinearGradient(0, -26, 0, 16); g.addColorStop(0, '#bcaaa4'); g.addColorStop(.5, '#8d6e63'); g.addColorStop(1, '#5d4037');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-27, 16); ctx.quadraticCurveTo(-29, -6, -15, -18); ctx.quadraticCurveTo(0, -29, 15, -18); ctx.quadraticCurveTo(29, -6, 27, 16); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#3e2723'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = '#a1887f'; circle(-19, -1, 3); ctx.fill(); circle(20, 3, 2.5); ctx.fill(); circle(-7, -19, 2); ctx.fill(); circle(9, -20, 1.6); ctx.fill();
+  ctx.fillStyle = '#ffd34d'; circle(-21, 8, 1.6); ctx.fill(); circle(17, -10, 1.4); ctx.fill(); // vetas de oro
+  ctx.fillStyle = '#1a1110'; ctx.beginPath(); ctx.moveTo(-10, 13); ctx.lineTo(-10, -3); ctx.quadraticCurveTo(0, -13, 10, -3); ctx.lineTo(10, 13); ctx.closePath(); ctx.fill();
+  const glow = ctx.createRadialGradient(0, 6, 0, 0, 6, 9 + lvl); glow.addColorStop(0, `rgba(255,200,40,${.35 + lvl * .1})`); glow.addColorStop(1, 'rgba(255,200,40,0)');
+  ctx.fillStyle = glow; circle(0, 6, 9 + lvl); ctx.fill();
+  ctx.fillStyle = '#8d5a32'; ctx.strokeStyle = '#4e2f16'; ctx.lineWidth = 1;
+  for (const [bx, by, bw, bh] of [[-13, -5, 4, 18], [9, -5, 4, 18], [-15, -9, 30, 4]]) { ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh); }
+  const bob = working ? Math.abs(Math.sin(now * 4)) * 1.5 : 0;
+  ctx.save(); ctx.translate(15, 14 - bob);
+  ctx.fillStyle = '#ffca28'; ctx.strokeStyle = '#a87b00'; ctx.lineWidth = .8;
+  for (let i = 0; i < Math.min(5, lvl + 1); i++) { circle(-7 + i * 3.5, -6 - (i % 2) * 2.5, 3); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = '#78909c'; ctx.beginPath(); ctx.moveTo(-10, -5); ctx.lineTo(10, -5); ctx.lineTo(7, 4); ctx.lineTo(-7, 4); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#37474f'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = '#263238'; circle(-5, 5, 2.5); ctx.fill(); circle(5, 5, 2.5); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.translate(-17, 10); ctx.rotate(working ? -.7 + Math.abs(Math.sin(now * 5)) * 1 : -.3);
+  ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -16); ctx.stroke();
+  ctx.strokeStyle = '#cfd8dc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-7, -13); ctx.quadraticCurveTo(0, -20, 7, -13); ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+  if (label) { // cuánto da por segundo
+    const s = `+${lvl}/s`;
+    ctx.font = '900 11px Fredoka, system-ui';
+    const w = ctx.measureText(s).width + 12;
+    ctx.fillStyle = '#2a170bdd'; rrect(x - w / 2, y + 20, w, 14, 7); ctx.fill();
+    ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#ffd34d'; ctx.fillText(s, x, y + 27.5);
+  }
+}
+
 // Marca con un aro verde que late las defensas con las que se puede fusionar
 function drawTwins(t) {
   const now = performance.now() / 1000, pulse = .5 + Math.sin(now * 6) * .5;
@@ -2831,6 +2915,13 @@ function drawTwins(t) {
 function drawGhost({ x, y }) {
   if (G.swat) { ctx.fillStyle = '#ff525222'; circle(x, y, SWAT_RADIUS); ctx.fill(); ctx.setLineDash([6, 6]); ctx.strokeStyle = '#ff525299'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); return; }
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), px = (cx + .5) * CELL, py = (cy + .5) * CELL;
+  if (G.placingMine) {
+    const ok = !onPath.has(cx + ',' + cy) && !isCake(cx, cy) && !G.towers.some(t => t.cx === cx && t.cy === cy) && !G.traps.some(t => t.cx === cx && t.cy === cy);
+    ctx.fillStyle = ok ? '#ffd34d33' : '#ff525244'; ctx.strokeStyle = ok ? '#ffd34d' : '#ff5252'; ctx.lineWidth = 2;
+    rrect(cx * CELL + 3, cy * CELL + 3, CELL - 6, CELL - 6, 9); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = .7; drawMine(px, py, 1, 0); ctx.globalAlpha = 1;
+    return;
+  }
   const placed = G.towers.find(t => t.cx === cx && t.cy === cy);
   if (!placed && !G.pick) return;
   if (!placed && TRAPS[G.pick]) {
@@ -2842,7 +2933,7 @@ function drawGhost({ x, y }) {
     return;
   }
   const d = TOWERS[placed ? placed.kind : G.pick];
-  const ok = placed || (!onPath.has(cx + ',' + cy) && !isCake(cx, cy) && G.coins >= d.cost);
+  const ok = placed || (!onPath.has(cx + ',' + cy) && !isCake(cx, cy) && !mineAt(cx, cy) && G.coins >= d.cost);
   ctx.fillStyle = ok ? '#ffffff33' : '#ff525244'; ctx.strokeStyle = ok ? '#fff' : '#ff5252'; ctx.lineWidth = 2;
   circle(px, py, placed ? towerRange(placed) : d.range * G.range); ctx.fill(); ctx.stroke();
   if (!placed) { ctx.globalAlpha = .55; drawTower({ kind:placed ? placed.kind : G.pick, x:px, y:py, lvl:1 }); ctx.globalAlpha = 1; }
@@ -2866,10 +2957,10 @@ function hud() {
   const head = sp ? `<b>${d.name} · ${sp.n}</b>: ${sp.d}` : d ? `<b>${d.name}</b>: ${d.d} (${where})` : 'Elige una defensa <kbd>1–8</kbd> o trampa <kbd>Z X C</kbd> · <b>arrastra</b> una defensa sobre otra igual para <b>fusionarlas</b>';
   const resTag = k && resists(resKey(k)) ? ' · <b style="color:#ea80fc">La colonia resiste esto (−50%)</b>' : '';
   const info = (G.daily ? `<span class="dailyTag">Diario: ${G.mod.n}</span> · ` : '') + head + resTag + ' &nbsp;·&nbsp; ' + (G.moving ? `${I('sell', 'sm')} Mudanza: vender devuelve todo` : `Próxima ${I('leaf', 'sm')}${icons(false)}` + (icons(true) ? ` ${I('wing', 'sm')}${icons(true)}` : '') + (next.some(e => e.boss) ? ' <b style="color:#ff8a80">¡JEFE!</b>' : ''));
-  const shown = G.draft ? `${I('path', 'sm')} <b>Dibuja tu camino</b>: arrastra desde el pastel (${G.draft.cells.length}/${G.draft.n}) · vuelve atrás para borrar` : info;
+  const shown = G.placingMine ? `${I('coin', 'sm')} <b>¡Ganaste una mina!</b> Toca una casilla de césped para ponerla` : G.draft ? `${I('path', 'sm')} <b>Dibuja tu camino</b>: arrastra desde el pastel (${G.draft.cells.length}/${G.draft.n}) · vuelve atrás para borrar` : info;
   if (shown !== hud.info) $('info').innerHTML = hud.info = shown;
   $('drawBar').hidden = !G.draft;
-  document.body.classList.toggle('placing', !!(G.pick || G.swat || G.draft));
+  document.body.classList.toggle('placing', !!(G.pick || G.swat || G.draft || G.placingMine));
   document.body.classList.toggle('overlay-open', !$('overlay').hidden);
   document.body.classList.toggle('aiming', !!G.swat);
   $('bWave').hidden = G.active || !!G.draft || G.over;
@@ -2901,8 +2992,8 @@ function hud() {
   if ($('bSwat').dataset.cd !== cdv) { $('bSwat').dataset.cd = cdv; $('bSwat').style.setProperty('--cd', cdv); } // sombra que se va retirando mientras recarga
   $('bSwat').disabled = G.swatCd > 0;
   $('bSwat').classList.toggle('sel', G.swat);
-  put('bWave', G.active ? `Oleada ${G.wave} en curso…` : (G.auto > 0 ? `${I('play')} Llamar ya +${Math.ceil(G.auto)*2}${I('coin', 'sm')} · ${Math.ceil(G.auto)}s` : `${I('play')} Empezar oleada`) + '<kbd>Espacio</kbd>');
-  $('bWave').disabled = G.active;
+  put('bWave', G.placingMine ? `${I('coin')} Primero pon tu mina en el césped` : G.active ? `Oleada ${G.wave} en curso…` : (G.auto > 0 ? `${I('play')} Llamar ya +${Math.ceil(G.auto)*2}${I('coin', 'sm')} · ${Math.ceil(G.auto)}s` : `${I('play')} Empezar oleada`) + '<kbd>Espacio</kbd>');
+  $('bWave').disabled = G.active || G.placingMine;
   put('bSpeed', I('fast') + ' x' + gameSpeed() + (stormSlow() && G.speed > 1 ? ' (tormenta)' : ''));
   put('bMute', I(muted ? 'mute' : 'sound'));
 }
