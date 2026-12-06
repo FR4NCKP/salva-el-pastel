@@ -82,7 +82,7 @@
   @keyframes glowBar { to { filter: brightness(1.35); } }
   #overlay { position: absolute; inset: 0; background: #1a0f1ed9; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; text-align: center; }
   #overlay[hidden] { display: none; }
-  #shop { display: grid; grid-template-columns: repeat(11, 1fr); gap: 6px; }
+  #shop { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
   #shop button.trap { background: linear-gradient(180deg, #5f6b3a, #3c4422 60%, #2c3218) padding-box, linear-gradient(180deg, #ffe7a3, #b8862e 50%, #6e4a14) border-box; }
   #shop button.trap.sel { background: linear-gradient(180deg, #8a9a52, #4d5a2a) padding-box, linear-gradient(180deg, #fff6c8, #ffc533 50%, #b87400) border-box; }
   #shop button.first-trap { margin-left: 8px; }
@@ -107,7 +107,7 @@
   .introInfo { grid-column: 1 / -1; order: 3; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; margin-top: 4px; }
   #fit.introGrid > button { order: 2; width: 100%; font-size: 13px !important; white-space: normal; line-height: 1.25; }
   #fit.introGrid > button { grid-column: span 2; }
-  #fit.introGrid > button:nth-of-type(-n+2) { grid-column: span 3; order: 1; width: 100%; font-size: 19px !important; }
+  #fit.introGrid > button:nth-of-type(-n+3) { grid-column: span 2; order: 1; width: 100%; font-size: 17px !important; }
   .keys { font-size: 12px; opacity: .9; }
   @media (max-aspect-ratio: 1/1) { #fit.introGrid { width: 360px; grid-template-columns: 1fr; } }
   .cakeHero { width: 92px; height: 84px; line-height: 1; animation: bounce 1.4s ease-in-out infinite; filter: drop-shadow(0 8px 6px #0008); }
@@ -271,7 +271,7 @@
     #app { --w: min(calc(100vw - 12px), calc((100dvh - 305px) * var(--ar, .75))); gap: 6px; padding: 6px; }
     body.menu #app { --w: min(calc(100vw - 12px), calc((100dvh - 12px) * var(--ar, .75))); }
     #bottom { width: calc(100vw - 12px); gap: 4px; }
-    #shop { grid-template-columns: repeat(6, 1fr) !important; gap: 4px; }
+    #shop { grid-template-columns: repeat(4, 1fr) !important; gap: 4px; }
     #shop button { font-size: 10px; padding: 2px 1px 3px; }
     #shop button.first-trap { margin-left: 0; }
     #shop img { width: 28px; height: 28px; }
@@ -325,6 +325,20 @@
     #topbar button.round { width: 30px; height: 30px; }
     #topbar #bSpeed { padding: 0 6px; }
   }
+  /* elegir equipo */
+  #fit.teamBox { width: 640px; gap: 10px; }
+  .teamGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
+  #overlay .teamCard { position: relative; width: auto; flex-direction: column; gap: 2px; padding: 8px 6px; font-size: 12px; animation: none;
+    background: linear-gradient(180deg, #5b3d66, #3a2045) padding-box, linear-gradient(180deg, #e8c46a, #6e4a14) border-box; }
+  #overlay .teamCard img { width: 52px; height: 52px; }
+  #overlay .teamCard b { font-size: 14px; }
+  #overlay .teamCard small { font-size: 10.5px; font-weight: 600; opacity: .85; line-height: 1.2; min-height: 26px; white-space: normal; }
+  #overlay .teamCard .hits { position: absolute; top: 5px; right: 6px; display: flex; gap: 1px; }
+  #overlay .teamCard.on { background: linear-gradient(180deg, #7ddc6a, #2f9e3a 60%, #1d6b26) padding-box, linear-gradient(180deg, #fff3b0, #c79100) border-box; box-shadow: 0 0 0 2px #fff, 0 0 18px #9cff9c88; }
+  #overlay .teamCard.on::after { content: '\2713'; position: absolute; top: 3px; left: 8px; font-weight: 900; font-size: 17px; }
+  #overlay .teamCard.locked { filter: grayscale(1); opacity: .5; }
+  .teamMsg { font-size: 14px; min-height: 20px; } .teamMsg b { color: #ff8a80; }
+  @media (max-aspect-ratio: 1/1) { #fit.teamBox { width: 360px; } .teamGrid { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
@@ -477,7 +491,22 @@ function loadPath(road) {
   PATHLEN = length(GROUND); AIRLEN = length(AIR);
   onPath = new Set(road.map(c => c.join(',')));
 }
-const isFree = (x, y, used) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !used.has(x + ',' + y) && !(G?.mine && G.mine.cx === x && G.mine.cy === y);
+// Casillas con obstáculos (rocas, charcos...): no se construye encima y el camino las rodea.
+let BLOCKED = new Set();
+const isFree = (x, y, used) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !used.has(x + ',' + y) && !BLOCKED.has(x + ',' + y) && !(G?.mine && G.mine.cx === x && G.mine.cy === y);
+const ROCK_KINDS = ['roca', 'charco', 'plato', 'cuchara', 'tronco'];
+// 5 a 8 obstáculos al azar, lejos de la punta del camino para que siempre pueda crecer
+function randomRocks(road) {
+  const want = 5 + (Math.random() * 4 | 0), out = [], used = usedBy(road), end = road.at(-1);
+  for (let tries = 0; out.length < want && tries < 400; tries++) {
+    const x = Math.random() * COLS | 0, y = Math.random() * ROWS | 0, k = x + ',' + y;
+    if (used.has(k) || BLOCKED.has(k) || Math.abs(x - end[0]) + Math.abs(y - end[1]) <= 2) continue;
+    BLOCKED.add(k);
+    if (!hasRoom(road)) { BLOCKED.delete(k); continue; }
+    out.push({ x, y, kind:ROCK_KINDS[Math.random() * ROCK_KINDS.length | 0] });
+  }
+  return out;
+}
 const exits = (cell, used) => DIRS.map(([dx, dy]) => [cell[0] + dx, cell[1] + dy]).filter(([x, y]) => isFree(x, y, used));
 const usedBy = cells => new Set(cells.map(c => c.join(',')));
 // Hay espacio si se puede poner al menos una casilla sin quedar encerrado.
@@ -523,6 +552,9 @@ const ENEMIES = {
   luciernaga:{ icon:'', name:'Luciérnaga', hp:60,  speed:88,  gold:11, bite:1, size:30, from:12, air:true, power:'Cura a los bichos cercanos' },
   ciempies:  { icon:'', name:'Ciempiés',   hp:240, speed:34,  gold:18, bite:3, size:44, from:13, brood:2, broodKind:'gusanito', power:'Al morir se divide en gusanitos' },
   gusanito:  { icon:'', name:'Gusanito',   hp:30,  speed:60,  gold:2,  bite:1, size:22 },
+  saltamontes:{ icon:'', name:'Saltamontes', hp:80, speed:64, gold:10, bite:2, size:36, from:14, hop:true, wallJump:true, power:'Salta por encima de los muros' },
+  insectopalo:{ icon:'', name:'Insecto palo', hp:110, speed:50, gold:12, bite:2, size:40, from:15, stealth:true, power:'Camuflado: solo lo ven las defensas que tiene cerca' },
+  termita:   { icon:'', name:'Termita',    hp:70,  speed:58,  gold:10, bite:1, size:28, from:16, gnaw:true, power:'Muerde las defensas junto al camino y las deja sin disparar unos segundos' },
   reyhormiga:{ icon:'🐜', name:'Rey Hormiga', hp:1500, speed:26, gold:250, bite:15, size:66, boss:true, power:'Llama a su ejército de hormigas' },
   rata:      { icon:'🐀', name:'Rata excavadora', hp:550, speed:32, gold:80, bite:8, size:54, boss:true, power:'Se esconde bajo tierra y avanza rápido' },
   aguila:    { icon:'🦅', name:'Águila reina', hp:400, speed:36, gold:90, bite:8, size:54, boss:true, air:true, power:'Llama a otros voladores' },
@@ -593,6 +625,19 @@ let META = { cherries:0, up:{} };
 try { Object.assign(META, JSON.parse(localStorage.getItem('pastel-meta')) || {}); } catch {}
 const saveMeta = () => { try { localStorage.setItem('pastel-meta', JSON.stringify(META)); } catch {} };
 const lvl = id => META.up[id] || 0;
+// Equipo: a cada partida se llevan 5 defensas. Tres se desbloquean jugando.
+const TEAM_SIZE = 5;
+const UNLOCK = {
+  helado:   { ach:'w10',  d:'Se desbloquea al llegar a la oleada 10' },
+  salero:   { ach:'boss', d:'Se desbloquea al derrotar a un jefe' },
+  batidora: { ach:'w20',  d:'Se desbloquea al llegar a la oleada 20' },
+};
+const towerOpen = k => !UNLOCK[k] || (META.ach || []).includes(UNLOCK[k].ach);
+const hitsAir = k => TOWERS[k].hits !== 'ground';
+function teamNow() {
+  const open = Object.keys(TOWERS).filter(towerOpen), t = (META.team || []).filter(k => open.includes(k));
+  return t.length === Math.min(TEAM_SIZE, open.length) ? t : open.slice(0, TEAM_SIZE);
+}
 // Campaña: la pastelería de la Abuela Rosa. Cada pedido es un nivel con su historia y su regla.
 const CAMPAIGN = [
   { title:'El primer encargo', client:'Lucía', waves:6, theme:0, events:.3, rule:'Sin reglas especiales: ¡aprende a defender!', mod:{},
@@ -668,6 +713,7 @@ const ACH = [
   { id:'bestiary', n:'Entomólogo',           d:'Descubre todos los bichos', c:15 },
   { id:'colonia',  n:'Rival digno',          d:'Haz que la colonia se adapte a tus defensas', c:5 },
   { id:'mina5',    n:'Fiebre del oro',       d:'Mejora la mina hasta el nivel 5', c:10 },
+  { id:'mutante',  n:'A prueba de mutaciones', d:'Supera 5 oleadas con mutación en una partida', c:10 },
   { id:'campaign', n:'Héroe de la pastelería', d:'Termina la campaña', c:50 },
 ];
 function unlock(id) {
@@ -679,26 +725,35 @@ function unlock(id) {
   el.className = 'toast';
   el.innerHTML = `${I('trophy')}<div><b>¡Logro! ${a.n}</b><small>${a.d} · +${a.c} cerezas</small></div>`;
   $('toasts').append(el); setTimeout(() => el.remove(), 3400);
+  const nk = Object.keys(UNLOCK).find(k => UNLOCK[k].ach === id);
+  if (nk) {
+    const t2 = document.createElement('div'); t2.className = 'toast';
+    t2.innerHTML = `<img src="${ICONS[nk]}" alt="" style="width:36px;height:36px"><div><b>¡Nueva defensa: ${TOWERS[nk].name}!</b><small>Ya puedes llevarla en tu equipo</small></div>`;
+    $('toasts').append(t2); setTimeout(() => t2.remove(), 4200);
+  }
   [659, 784, 988, 1319].forEach((f, k) => setTimeout(() => beep(f, .12, 'square', .045), k * 90));
 }
 try { best = +localStorage.getItem('pastel-best') || 0; } catch {}
 
 function reset(opts = {}) {
   setBoard();
-  const daily = opts.daily ? todayKey() : null, lv = opts.level != null ? CAMPAIGN[opts.level] : null;
+  const daily = opts.daily ? todayKey() : null, lv = opts.level != null ? CAMPAIGN[opts.level] : null, mode = opts.mode ? MODES[opts.mode] : null;
   const mod = daily ? dailyMod() : lv ? lv.mod : {};
-  let road, air;
-  const gen = () => { road = randomRoad(); air = randomAir(road); };
+  let road, air, rocks;
+  const gen = () => { BLOCKED = new Set(); road = randomRoad(); rocks = randomRocks(road); air = randomAir(road); };
   if (daily) withSeed(dailySeed(), gen); else gen();
   const life = Math.max(1, mod.lives ?? 20 + 4 * lvl('cake'));
-  G = { lives:life, maxLives:life, cakeHit:0, coins:110 + 25 * lvl('coins') + (mod.coins || 0), bossKills:0, mod, daily, campaign:lv ? opts.level : null, trapKills:0, cakeHurt:false, wave:0, score:0, combo:0, comboT:0, towers:[], foes:[], shots:[], fx:[], queue:[], spawnT:0,
+  G = { lives:life, maxLives:life, cakeHit:0, coins:110 + 25 * lvl('coins') + (mod.coins || 0) + (mode?.coins || 0), bossKills:0, mod, daily, campaign:lv ? opts.level : null, trapKills:0, cakeHurt:false, wave:0, score:0, combo:0, comboT:0, towers:[], foes:[], shots:[], fx:[], queue:[], spawnT:0,
         active:false, auto:0, road, air, draft:null, hover:null, moving:false, noFloor:1, weak:1, tough:1, paused:true, over:false, speed:1, pick:null, sel:null,
         traps:[], events:[], strike:null, storm:null, stormAt:0, xpLvl:1, xp:0, spins:0, evAt:0, evKind:null, swat:false, swatCd:mod.noSwat ? 1e9 : 0, swatMax:20 * Math.pow(.85, lvl('swat')), swatPower:1 + .25 * lvl('swat'), dmg:mod.dmg || 1, haste:1, range:1, gold:1, shake:0 };
   G.resist = []; G.dmgBy = {}; G.mine = null; G.placingMine = false;
+  G.muts = {}; G.mut = null; G.mutDone = 0; G.team = teamNow();
+  G.rocks = rocks; G.mode = opts.mode || null; G.time = 0;
+  if (mode?.team) G.team = mode.team;
   loadPath(road);
 }
 // Partida nueva desde un botón: la ventana ya se cerró, así que empieza sin pausa.
-function newGame() { if (G && G.campaign != null) return startLevel(G.campaign); reset(); G.paused = false; }
+function newGame() { if (G && G.campaign != null) return startLevel(G.campaign); if (G && G.mode) return startMode(G.mode); reset(); G.paused = false; }
 // Empieza un pedido de la campaña: primero la historia, después la partida.
 function startLevel(id) {
   const L = CAMPAIGN[id];
@@ -818,6 +873,53 @@ function burst(f) {
 }
 const text = (x, y, s, color = '#fff', size = 16, pop = false) => G.fx.push({ x, y, s, color, size, pop, t:.9 });
 
+// Mutaciones: desde la oleada 4, una de cada 3 oleadas trae una regla especial (se anuncia una oleada antes).
+const MUTS = {
+  estampida: { n:'Estampida',      d:'Corren el doble, pero tienen 35% menos vida',       color:'#ffab40', speed:1.9, hp:.65 },
+  blindados: { n:'Blindados',      d:'Todos llevan armadura (Chile y trampas la ignoran)', color:'#cfd8dc', armor:true },
+  enjambre:  { n:'Enjambre aéreo', d:'Solo vienen voladores',                              color:'#81d4fa', air:true },
+  gigantes:  { n:'Gigantes',       d:'La mitad de bichos, pero enormes y con mucha vida',  color:'#ce93d8', half:true, size:1.4, hp:2.4 },
+  niebla:    { n:'Niebla',         d:'Tus defensas ven 25% menos lejos',                   color:'#b0bec5', range:.75 },
+  golosos:   { n:'Bichos golosos', d:'Se curan solos poco a poco',                         color:'#f48fb1', regen:.04 },
+};
+const isMutWave = w => w >= 4 && w % 3 === 1;
+// Modos cortos con sus propias reglas
+const MODES = {
+  trampas: { n:'Solo trampas',    d:'Sin defensas: solo trampas y palmazo, y no vienen voladores. ¿Cuántas oleadas aguantas?', icon:'shield', coins:250, team:[] },
+  reloj:   { n:'Contrarreloj',    d:'Supera 10 oleadas lo más rápido posible. Las oleadas empiezan solas a los 4 segundos.', icon:'fast' },
+  jefes:   { n:'Lluvia de jefes', d:'Cada oleada trae jefes (con menos vida que lo normal). Empiezas con más monedas.', icon:'trophy', coins:300 },
+};
+const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const modeBestText = k => { const b = (META.modeBest || {})[k]; return !b ? 'Sin marca' : k === 'reloj' ? `Mejor: ${fmtTime(b)}` : `Mejor: oleada ${b}`; };
+function startMode(m) {
+  reset({ mode:m }); G.paused = false;
+  document.body.classList.remove('menu'); $('overlay').hidden = true; ensureAudio();
+  text(W / 2, H * .35, MODES[m].n, '#ffd34d', 28, true);
+  text(W / 2, H * .44, MODES[m].d, '#fff', 14);
+}
+function modesMenu() {
+  const o = $('overlay'); o.className = ''; o.hidden = false; G.paused = true;
+  o.innerHTML = `<div id="fit" class="metaShop"><h1 class="sm">Modos de juego</h1><div class="upList">${Object.entries(MODES).map(([k, M]) =>
+    `<div class="upRow">${I(M.icon)}<div><b>${M.n}</b><small>${M.d}</small></div><small class="rw">${modeBestText(k)}</small><button data-mode="${k}">${I('play')} Jugar</button></div>`).join('')}</div>
+    <button id="modesBack">Volver al inicio</button></div>`;
+  o.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { const k = b.dataset.mode; if (MODES[k].team) startMode(k); else chooseTeam(() => startMode(k), modesMenu); });
+  $('modesBack').onclick = showMenu;
+  fitOverlay();
+}
+// Contrarreloj terminado
+function modeWin() {
+  G.over = true;
+  const t = G.time, mb = (META.modeBest ||= {}), prev = mb.reloj, record = !prev || t < prev;
+  if (record) mb.reloj = t;
+  const earned = 15 + (record ? 10 : 0); META.cherries += earned; saveMeta();
+  showOverlay(`<h1>¡10 oleadas superadas!</h1><p>Tiempo: <b>${fmtTime(t)}</b><br>${record ? I('trophy', 'sm') + ' ¡Nuevo récord!' : 'Mejor tiempo: ' + fmtTime(prev)}</p><div class="earned">+${earned} ${I('cherry')} cerezas</div>`,
+    [[I('restart') + ' Otra vez', () => startMode('reloj')], [I('star') + ' Modos de juego', modesMenu], ['Menú principal', showMenu]]);
+  [523, 659, 784, 1047].forEach((f, k) => setTimeout(() => beep(f, .14, 'triangle', .08), k * 110));
+}
+function mutFor(w) { // se sortea una vez por oleada y se guarda, así el aviso coincide con lo que llega
+  if (!isMutWave(w)) return null;
+  return MUTS[G.muts[w] ??= shuffle(Object.keys(MUTS).filter(k => k !== G.muts[w - 3] && !(G.mode === 'trampas' && k === 'enjambre')))[0]]; // nunca la misma dos veces seguidas
+}
 function waveList(w) {
   const pool = Object.keys(ENEMIES).filter(k => ENEMIES[k].from && ENEMIES[k].from <= w);
   const q = [], fresh = pool.find(k => ENEMIES[k].from === w);
@@ -852,7 +954,7 @@ const MINE_PRIZE = () => ({ mine:true, r:'r', t:'Mina de oro',
   } });
 const mineAt = (cx, cy) => !!G.mine && G.mine.cx === cx && G.mine.cy === cy;
 function placeMine(x, y, cx, cy) {
-  if (onPath.has(cx + ',' + cy) || isCake(cx, cy) || G.towers.some(t => t.cx === cx && t.cy === cy) || G.traps.some(t => t.cx === cx && t.cy === cy))
+  if (onPath.has(cx + ',' + cy) || isCake(cx, cy) || BLOCKED.has(cx + ',' + cy) || G.towers.some(t => t.cx === cx && t.cy === cy) || G.traps.some(t => t.cx === cx && t.cy === cy))
     return text(x, y, 'Ponla en una casilla libre de césped', '#fff', 14);
   G.mine = { cx, cy, x:(cx + .5) * CELL, y:(cy + .5) * CELL, lvl:1, t:0, upAt:performance.now() };
   G.placingMine = false;
@@ -883,6 +985,23 @@ function startWave() {
     [523, 784, 1047, 1568].forEach((f, k) => setTimeout(() => beep(f, .16, 'triangle', .07), k * 120));
   }
   G.queue = waveList(G.wave); G.spawnT = 0;
+  if (G.mode === 'trampas') G.queue = G.queue.map(k => !ENEMIES[k].air ? k : ENEMIES[k].boss ? 'rata' : 'cucaracha'); // sin voladores
+  if (G.mode === 'jefes') { // menos bichos comunes y varios jefes repartidos
+    const bosses = G.wave >= 6 ? ['rata', 'aguila', 'reyhormiga'] : ['rata', 'aguila'], n = 1 + Math.floor(G.wave / 4);
+    G.queue = G.queue.filter((k, i) => i % 2 === 0 && !ENEMIES[k].boss);
+    for (let i = 0; i < n; i++) G.queue.splice(Math.min(G.queue.length, 2 + i * 4), 0, bosses[(G.wave + i) % bosses.length]);
+  }
+  G.mut = mutFor(G.wave);
+  if (G.mut) {
+    if (G.mut.air) {
+      const fly = Object.keys(ENEMIES).filter(k => ENEMIES[k].air && !ENEMIES[k].boss && ENEMIES[k].from <= G.wave);
+      G.queue = G.queue.map((k, i) => ENEMIES[k].boss ? k : fly[i % fly.length]);
+    }
+    if (G.mut.half) G.queue = G.queue.filter((k, i) => i % 2 === 0 || ENEMIES[k].boss);
+    text(W / 2, H * .6, `¡Mutación: ${G.mut.n}!`, G.mut.color, 28, true);
+    text(W / 2, H * .68, G.mut.d, '#fff', 16);
+    tone(300, 620, .25, 'square', .05); tone(620, 300, .25, 'square', .04, .22);
+  }
   const fresh = Object.values(ENEMIES).find(e => e.from === G.wave);
   if (fresh) text(W / 2, H * .3, `¡Nuevo bicho: ${fresh.name}${fresh.air ? ' (vuela)' : ''}!`, '#fff', 24);
   beep(330, .2, 'triangle', .08);
@@ -890,12 +1009,13 @@ function startWave() {
 
 function spawn(kind, at) {
   // los jefes crecen un poco más lento que el resto
-  const e = ENEMIES[kind], hp = e.hp * Math.pow(e.boss ? 1.16 : 1.19, G.wave - 1) * G.tough * G.weak * (G.mod.hp || 1);
+  const e = ENEMIES[kind], M = G.mut || {}, hp = e.hp * Math.pow(e.boss ? 1.16 : 1.19, G.wave - 1) * G.tough * G.weak * (G.mod.hp || 1) * (M.hp || 1) * (G.mode === 'jefes' && e.boss ? .4 : 1);
   META.seen ||= [];
   if (!META.seen.includes(kind)) { META.seen.push(kind); saveMeta(); if (Object.keys(ENEMIES).every(k => META.seen.includes(k))) unlock('bestiary'); }
   const route = e.air ? AIR : GROUND;
-  G.foes.push({ ...e, kind, hp, max:hp, speed:e.speed * (G.mod.speed || 1), size:e.size * (G.mod.size || 1), route, len:e.air ? AIRLEN : PATHLEN, x:route[0].x, y:route[0].y, i:1, dist:0, slowT:0, stunT:0, burnT:0, burn:0, hitT:0, seed:Math.random() * 9,
-    ang:Math.atan2(route[1].y - route[0].y, route[1].x - route[0].x), abT:3, ...at });
+  G.foes.push({ ...e, kind, hp, max:hp, speed:e.speed * (G.mod.speed || 1) * (M.speed || 1), size:e.size * (G.mod.size || 1) * (M.size || 1), route, len:e.air ? AIRLEN : PATHLEN, x:route[0].x, y:route[0].y, i:1, dist:0, slowT:0, stunT:0, burnT:0, burn:0, hitT:0, seed:Math.random() * 9,
+    ang:Math.atan2(route[1].y - route[0].y, route[1].x - route[0].x), abT:3,
+    ...(M.armor ? { armor:Math.max(e.armor || 0, Math.round(3 + G.wave * .4)) } : {}), ...(M.regen ? { regen:Math.max(e.regen || 0, M.regen) } : {}), ...at });
   // desde la oleada 15 aparecen élites: dorados, más resistentes y dan más monedas
   if (!at && !e.boss && G.wave >= 15 && Math.random() < Math.min(.3, (G.wave - 14) * .02)) {
     const f = G.foes.at(-1); f.elite = true; f.hp = f.max = f.hp * 2.5; f.gold = e.gold * 2; f.size *= 1.15;
@@ -960,6 +1080,14 @@ function colonyAdapts() {
   if (lost) text(W / 2, H * .65, `Olvidaron su resistencia a: ${srcName(lost)}`, '#b9f6ca', 15);
   tone(140, 70, .6, 'sawtooth', .06); tone(210, 105, .6, 'sawtooth', .04, .15);
   unlock('colonia');
+}
+const STEALTH_R = 95; // a qué distancia se ve al insecto palo
+function gnawTower(f, dt) {
+  if ((f.gnawT = (f.gnawT ?? 1) - dt) > 0) return;
+  const t = G.towers.find(t => !(t.jamT > 0) && Math.hypot(t.x - f.x, t.y - f.y) < 66);
+  if (!t) return;
+  f.gnawT = 3; t.jamT = 3;
+  text(t.x, t.y - 34, '¡Mordida!', '#ffcc80', 13); tone(500, 300, .12, 'square', .04);
 }
 function burstDirt(f) {
   for (let k = 0; k < 14; k++) {
@@ -1055,7 +1183,7 @@ function showCombo(id, f) {
 const MAX_LVL = 6;
 const lvlPower = lvl => Math.pow(2.05, lvl - 1);
 const sellValue = t => Math.round(t.spent * (G.moving ? 1 : .7));
-const towerRange = t => stats(t).range * (1 + (Math.min(t.lvl, 5) - 1) * .08 + Math.max(0, t.lvl - 5) * .03) * G.range;
+const towerRange = t => stats(t).range * (1 + (Math.min(t.lvl, 5) - 1) * .08 + Math.max(0, t.lvl - 5) * .03) * G.range * ((G.active && G.mut && G.mut.range) || 1);
 
 function update(dt) {
   if (G.paused || G.over) return;
@@ -1072,6 +1200,7 @@ function update(dt) {
     f.honeyT = (f.honeyT || 0) - dt; f.comboT = (f.comboT || 0) - dt;
     if (f.boss) bossPower(f, dt);
     if (f.kind === 'luciernaga') healAura(f, dt);
+    if (f.gnaw) gnawTower(f, dt);
     if (f.burnT > 0) { f.burnT -= dt; hurt(f, f.burn * dt, true, 'chile'); if (f.hp <= 0) continue; }
     let move = f.stunT > 0 || f.wallT > 0 ? 0 : f.speed * (f.hop ? hopSpeed(f, dt) : 1) * (f.under > 0 ? 2.2 : f.slowT > 0 ? .5 : 1) * dt;
     while (move > 0 && f.i < f.route.length) {
@@ -1092,9 +1221,10 @@ function update(dt) {
   updateStrike(dt);
   updateStorm(dt);
   for (const t of G.towers) {
+    if (t.jamT > 0) { t.jamT -= dt; continue; } // mordida por una termita
     if ((t.cd -= dt) > 0) continue;
     const r = towerRange(t), d = stats(t);
-    const near = G.foes.filter(f => f.hp > 0 && canHit(d, f) && Math.hypot(f.x - t.x, f.y - t.y) <= r).sort((a, b) => b.dist / b.len - a.dist / a.len);
+    const near = G.foes.filter(f => f.hp > 0 && canHit(d, f) && Math.hypot(f.x - t.x, f.y - t.y) <= (f.stealth ? Math.min(r, STEALTH_R) : r)).sort((a, b) => b.dist / b.len - a.dist / a.len);
     if (!near.length) continue;
     t.cd = d.rate / G.haste; t.kick = .12; t.ang = Math.atan2(near[0].y - t.y, near[0].x - t.x);
     for (const target of near.slice(0, d.chain || 1))
@@ -1131,15 +1261,21 @@ function update(dt) {
 
   if (G.lives <= 0) return gameOver();
   if (G.active && !G.queue.length && !G.foes.length) {
-    G.active = false; G.auto = 15; G.weak = 1; G.events = []; G.evAt = 0; G.stormAt = 0;
+    G.active = false; G.auto = G.mode === 'reloj' ? 4 : 15; G.weak = 1; G.events = []; G.evAt = 0; G.stormAt = 0;
     unlock('first');
     if (G.wave >= 10) unlock('w10'); if (G.wave >= 20) unlock('w20'); if (G.wave >= 30) unlock('w30');
     if (G.wave >= 10 && !G.cakeHurt) unlock('perfect');
-    const bonus = 20 + G.wave * 3 + 6 * lvl('bonus'); G.coins += bonus; G.score += G.wave * 100;
+    const bonus = Math.round((20 + G.wave * 3 + 6 * lvl('bonus')) * (G.mut ? 1.5 : 1)); G.coins += bonus; G.score += G.wave * 100;
+    if (G.mut) { // superar una mutación da 50% más de premio
+      text(W / 2, H * .46, `¡Mutación superada! Premio x1.5`, G.mut.color, 18, true);
+      if (++G.mutDone >= 5) unlock('mutante');
+      G.mut = null;
+    }
     text(W / 2, H * .38, `¡Oleada superada! +${bonus} monedas`, '#9cff9c', 24, true);
     [523, 659, 784, 1047].forEach((f, k) => setTimeout(() => beep(f, .12, 'triangle', .07), k * 90));
     colonyAdapts();
     if (G.campaign != null && G.wave >= CAMPAIGN[G.campaign].waves) return victory();
+    if (G.mode === 'reloj' && G.wave >= 10) return modeWin();
     if (G.spins > 0) { G.spins--; roulette(); } // solo si la barra se llenó
     return;
   }
@@ -1186,7 +1322,7 @@ const fitZoom = () => parseFloat($('fit')?.style.zoom) || 1;
 addEventListener('resize', fitOverlay);
 addEventListener('resize', () => {
   if (wantTall() === ROWS > COLS) return;
-  const fresh = !G.active && G.wave === 0 && !G.towers.length && !G.traps.length && G.campaign == null && !G.daily;
+  const fresh = !G.active && G.wave === 0 && !G.towers.length && !G.traps.length && G.campaign == null && !G.daily && !G.mode;
   if (document.body.classList.contains('menu')) reset();
   else if (fresh) { reset(); G.paused = !$('overlay').hidden; }
 });
@@ -1334,7 +1470,7 @@ function confirmDraw() {
 
 function gameOver() {
   G.over = true;
-  const record = G.score > best;
+  const record = !G.mode && G.score > best;
   if (record) { best = G.score; try { localStorage.setItem('pastel-best', best); } catch {} }
   // cerezas: por oleada alcanzada, por puntos y por jefes derrotados
   const earned = Math.round((G.wave * 2 + Math.floor(G.score / 2500) + G.bossKills * 3) * (G.daily ? 1.5 : 1));
@@ -1346,7 +1482,12 @@ function gameOver() {
     if (top) try { localStorage.setItem('pastel-daily', JSON.stringify({ date:G.daily, best:G.score })); } catch {}
     dailyLine = `<br><span class="dailyTag">Desafío diario (${G.mod.n}):</span> ${top ? '¡mejor puntaje de hoy!' : `mejor de hoy: ${prev}`} · cerezas x1.5`;
   }
-  showOverlay(`<h1>¡Se comieron el pastel!</h1><p>Llegaste a la oleada <b>${G.wave}</b> · Puntos: <b>${G.score}</b><br>${record ? `${I('trophy', 'sm')} ¡Nuevo récord!` : `Récord: ${best} · te faltaron <b>${gap}</b> puntos`}${dailyLine}</p>
+  if (G.mode) {
+    const mb = (META.modeBest ||= {}), prevB = mb[G.mode] || 0, top = G.mode !== 'reloj' && G.wave > prevB;
+    if (top) { mb[G.mode] = G.wave; saveMeta(); }
+    dailyLine += `<br><span class="dailyTag">${MODES[G.mode].n}:</span> ` + (G.mode === 'reloj' ? `llegaste a la oleada ${G.wave} de 10` : top ? '¡mejor marca!' : `mejor marca: oleada ${prevB}`);
+  }
+  showOverlay(`<h1>¡Se comieron el pastel!</h1><p>Llegaste a la oleada <b>${G.wave}</b> · Puntos: <b>${G.score}</b><br>${G.mode ? '' : record ? `${I('trophy', 'sm')} ¡Nuevo récord!` : `Récord: ${best} · te faltaron <b>${gap}</b> puntos`}${dailyLine}</p>
     <div class="earned">+<span id="earnedN">0</span> ${I('cherry')} cerezas</div><small>Tienes ${META.cherries} cerezas para mejoras permanentes</small>`,
     [G.campaign != null ? [I('restart') + ' Reintentar pedido', newGame] : G.daily ? [I('restart') + ' Reintentar desafío', startDaily] : [I('restart') + ' Otra partida', newGame], ...(G.campaign != null ? [[I('flag') + ' Mapa de la campaña', () => campaignMap()]] : []), [I('cherry') + ' Mejoras permanentes', () => metaShop()], [I('play') + ' Volver al inicio', () => showMenu()]]);
   for (let k = 1; k <= 20; k++) setTimeout(() => { const n = $('earnedN'); if (n) n.textContent = Math.round(earned * k / 20); if (k % 2) beep(700 + k * 30, .04, 'triangle', .05); }, k * 45);
@@ -1415,7 +1556,7 @@ function campaignMap(sel) {
       <button id="lvPlay" ${levelOpen(sel) ? '' : 'disabled'}>${I('play')} ${levelOpen(sel) ? 'Jugar pedido' : 'Bloqueado'}</button></div>
     <button id="mapBack">Volver al inicio</button></div>`;
   o.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => campaignMap(+b.dataset.lv));
-  $('lvPlay').onclick = () => startLevel(sel);
+  $('lvPlay').onclick = () => chooseTeam(() => startLevel(sel), () => campaignMap(sel));
   $('mapBack').onclick = showMenu;
   fitOverlay();
 }
@@ -1693,8 +1834,10 @@ function clickMap(x, y) {
   if (found) { if (canMerge(G.sel, found)) merge(found, G.sel); else G.sel = found; return; }
   if (G.sel) { G.sel = null; return; }
   if (!G.pick) return; // sin defensa elegida, tocar el césped no hace nada
+  if (BLOCKED.has(cx + ',' + cy)) return text(x, y, 'Ahí hay un obstáculo', '#fff', 14);
   if (TRAPS[G.pick]) return placeTrap(x, y, cx, cy);
   if (onPath.has(cx + ',' + cy)) return text(x, y, 'Ahí caminan los bichos', '#fff', 14);
+  if (!G.team.includes(G.pick)) return;
   const d = TOWERS[G.pick];
   if (isCake(cx, cy)) return text(x, y, 'Ahí está el pastel', '#fff', 14);
   if (G.coins < d.cost) return text(x, y, 'Faltan monedas', '#ff8a80');
@@ -1728,9 +1871,11 @@ function updateTraps(dt) {
       for (const f of on) { hurt(f, d.dmg * power, true, 'trap'); tr.uses--; }
       beep(1200, .03, 'square', .03);
     } else if (tr.kind === 'muro') { // los bichos se quedan quietos mordiendo hasta romperlo
-      for (const f of on) f.wallT = .1;
-      tr.uses -= on.reduce((a, f) => a + f.bite, 0) * 10 * (resists('trap') ? 2 : 1) * dt;
-      tr.kick = .1;
+      for (const f of on) if (f.wallJump && !f.jumped) { f.jumped = true; text(f.x, f.y - 26, '¡Salto!', '#dce775', 12); }
+      const block = on.filter(f => !f.wallJump); // los saltamontes pasan por encima
+      for (const f of block) f.wallT = .1;
+      tr.uses -= block.reduce((a, f) => a + f.bite, 0) * 10 * (resists('trap') ? 2 : 1) * dt;
+      if (block.length) tr.kick = .1;
       if (tr.uses <= 0) {
         for (let k = 0; k < 18; k++) {
           const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 110;
@@ -2326,6 +2471,35 @@ const BUGS = {
     ctx.fillStyle = '#ef5350'; circle(4, -1.4, .9); ctx.fill(); circle(4, 1.4, .9); ctx.fill();
     wings(0, 7, 3, '#e3f2fd88', '#90a4ae', .3 + .7 * Math.abs(Math.sin(p.w * 32)), .5);
   },
+  saltamontes(p) {
+    legs([5, 1], 8, p.t, '#827717', 1.3);
+    for (const side of [-1, 1]) { // patas traseras largas
+      const k = Math.sin(p.t) * 2.5;
+      ctx.strokeStyle = '#9e9d24'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.beginPath();
+      ctx.moveTo(-3, side * 3); ctx.lineTo(-12, side * (11 + k)); ctx.lineTo(-27, side * 4); ctx.stroke();
+      ctx.strokeStyle = '#827717'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-27, side * 4); ctx.lineTo(-31, side * 6); ctx.stroke();
+    }
+    ell(-3, 0, 15, 4.6, '#afb42b', '#f0f4c3');
+    ctx.fillStyle = '#8bc34aaa'; ctx.beginPath(); ctx.ellipse(-7, 0, 12, 3.2, 0, 0, Math.PI * 2); ctx.fill(); // alas plegadas
+    ell(11, 0, 4, 3.8, '#9e9d24', '#f0f4c3');
+    ctx.fillStyle = '#3e2723'; circle(12.5, -2.4, 1.3); ctx.fill(); circle(12.5, 2.4, 1.3); ctx.fill();
+    antennae(13, 14, 5, '#827717', Math.sin(p.t * 2) * 1.5);
+  },
+  insectopalo(p) {
+    legs([8, 0, -8], 14, p.t, '#6d4c41', 1.1, .7, .3);
+    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-21, 0); ctx.lineTo(14, 0); ctx.stroke();
+    ctx.strokeStyle = '#a1887f'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(-19, -.8); ctx.lineTo(12, -.8); ctx.stroke();
+    ctx.fillStyle = '#6d4c41'; for (const x of [-13, -5, 3]) { circle(x, 0, 2.5); ctx.fill(); } // nudos como de rama
+    ell(16, 0, 3, 2.5, '#795548', '#a1887f');
+    antennae(18, 16, 4, '#6d4c41', Math.sin(p.t * 2));
+  },
+  termita(p) {
+    legs([2, -1, -4], 10, p.t, '#a1887f', 1.3);
+    ell(-8, 0, 7, 5, '#e8d5b0', '#fffaf0'); ell(0, 0, 4, 3.4, '#e0cba3', '#fffaf0'); ell(7, 0, 4.5, 4, '#e65100', '#ffab40');
+    ctx.strokeStyle = '#d7c4a0'; ctx.lineWidth = .8; for (const x of [-11, -8, -5]) { ctx.beginPath(); ctx.moveTo(x, -4.5); ctx.lineTo(x, 4.5); ctx.stroke(); }
+    ctx.strokeStyle = '#4e2a14'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(10.5, -2); ctx.lineTo(14, -.4); ctx.moveTo(10.5, 2); ctx.lineTo(14, .4); ctx.stroke(); // tenazas
+    antennae(9, 7, 5, '#bf360c', Math.sin(p.t * 2) * 1.2);
+  },
   grillo(p) {
     legs([6, 2], 9, p.t, '#33691e', 1.4);
     for (const side of [-1, 1]) { // patas traseras grandes y dobladas
@@ -2688,7 +2862,7 @@ const THEMES = [
 ];
 const themeIdx = () => G.campaign != null ? CAMPAIGN[G.campaign].theme : Math.floor(G.wave / 10) % THEMES.length;
 function terrain() {
-  const T = THEMES[themeIdx()], key = G.road.join(';') + T.n + VIEW_K + W;
+  const T = THEMES[themeIdx()], key = G.road.join(';') + T.n + VIEW_K + W + G.rocks.map(o => o.x + '.' + o.y).join();
   if (terrainCache.key === key) return terrainCache.canvas;
   terrainCache.key = key;
   const c = terrainCache.canvas; c.width = Math.round(W * VIEW_K); c.height = Math.round(H * VIEW_K);
@@ -2737,6 +2911,7 @@ function terrain() {
       ctx.fillStyle = col; for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; circle(x + Math.cos(a) * 2.6, y + Math.sin(a) * 2.6, 2.1); ctx.fill(); }
       ctx.fillStyle = '#ffb300'; circle(x, y, 1.5); ctx.fill();
     }
+    for (const o of G.rocks) drawObstacle(o);
     // camino
     const line = () => { ctx.beginPath(); PATH.forEach(p => ctx.lineTo(p.x, p.y)); };
     ctx.lineJoin = 'round'; ctx.lineCap = 'square'; // el camino termina en punta cuadrada
@@ -2793,15 +2968,17 @@ function draw() {
     if (t === dragging) { ctx.globalAlpha = .3; drawTower(t, false); ctx.globalAlpha = 1; }
     else drawTower(t, t === G.sel);
   }
+  for (const t of G.towers) if (t.jamT > 0) drawJam(t);
   if (src) drawTwins(src);
   if (dragging) { ctx.globalAlpha = .85; drawTower({ ...dragging, x:G.drag.x, y:G.drag.y - 8, born:0, upAt:0 }, false); ctx.globalAlpha = 1; }
-  for (const f of [...G.foes].sort((a, b) => !!a.air - !!b.air)) drawFoe(f);
+  for (const f of [...G.foes].sort((a, b) => !!a.air - !!b.air)) { if (f.stealth) ctx.globalAlpha = .42; drawFoe(f); ctx.globalAlpha = 1; }
   drawEvents(true);
   drawStorm();
   drawSwatFx();
   for (const s of G.shots) drawShot(s);
   if (!G.draft) drawCakeBar(CAKE);
   drawColony();
+  drawMutation();
   if (G.hover && !G.draft && !G.paused) drawGhost(G.hover);
   for (const e of G.fx) {
     ctx.globalAlpha = Math.min(1, e.t * 3);
@@ -2899,6 +3076,65 @@ function drawMine(x, y, lvl = 1, working = false, upAt = 0, label = false) {
   }
 }
 
+function drawMutation() {
+  if (!G.mut || !G.active || G.draft) return;
+  const s = `MUTACIÓN · ${G.mut.n}`;
+  ctx.save(); ctx.font = '900 13px Fredoka, system-ui';
+  const w = ctx.measureText(s).width + 24, x = W / 2 - w / 2, pulse = .75 + Math.sin(performance.now() / 300) * .25;
+  ctx.fillStyle = '#1c1120dd'; rrect(x, 8, w, 24, 12); ctx.fill();
+  ctx.globalAlpha = pulse; ctx.strokeStyle = G.mut.color; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.fillStyle = G.mut.color; ctx.fillText(s, W / 2, 20.5);
+  ctx.restore();
+}
+
+// Obstáculos dibujados en el terreno
+function drawObstacle(o) {
+  ctx.save(); ctx.translate((o.x + .5) * CELL, (o.y + .5) * CELL);
+  ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(3, 14, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
+  if (o.kind === 'roca') {
+    const g = ctx.createLinearGradient(0, -20, 0, 16); g.addColorStop(0, '#cfd8dc'); g.addColorStop(1, '#607d8b');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-22, 12); ctx.quadraticCurveTo(-26, -6, -10, -16); ctx.quadraticCurveTo(4, -24, 16, -12); ctx.quadraticCurveTo(26, 0, 21, 12); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#37474f'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#ffffff55'; ctx.beginPath(); ctx.ellipse(-6, -10, 7, 3.5, -.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#455a6488'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(4, -14); ctx.lineTo(1, -4); ctx.lineTo(7, 4); ctx.stroke();
+    ctx.fillStyle = '#7cb342'; ctx.beginPath(); ctx.ellipse(-14, 9, 6, 3, .3, 0, Math.PI * 2); ctx.fill(); // musgo
+  } else if (o.kind === 'charco') {
+    ctx.fillStyle = '#4fc3f7'; ctx.beginPath();
+    for (let k = 0; k <= 14; k++) { const a = k / 14 * Math.PI * 2, r = 22 + Math.sin(a * 3 + o.x) * 3; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * .62); }
+    ctx.fill(); ctx.strokeStyle = '#0288d1'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = '#e1f5fe'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(-4, -2, 9, 4, 0, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.ellipse(-4, -2, 4, 1.8, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffffff99'; ctx.beginPath(); ctx.ellipse(9, -6, 4, 1.6, -.3, 0, Math.PI * 2); ctx.fill();
+  } else if (o.kind === 'plato') {
+    ctx.fillStyle = '#eceff1'; ctx.beginPath(); ctx.ellipse(0, 2, 24, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#90a4ae'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = '#42a5f5'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(0, 2, 21, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0, 1, 15, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#cfd8dc'; ctx.stroke();
+    ctx.fillStyle = '#d7a86e'; for (const [cx, cy] of [[-5, 0], [3, 3], [6, -3], [-1, -4]]) { circle(cx, cy, 1.8); ctx.fill(); } // migas
+  } else if (o.kind === 'cuchara') {
+    ctx.rotate(-.6);
+    const g = ctx.createLinearGradient(0, -8, 0, 8); g.addColorStop(0, '#d7a86e'); g.addColorStop(1, '#8d5a32');
+    ctx.fillStyle = g; ctx.strokeStyle = '#5d3a1d'; ctx.lineWidth = 1.2;
+    rrect(-4, -3, 30, 6, 3); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-12, 0, 13, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#5d3a1d44'; ctx.beginPath(); ctx.ellipse(-12, 0, 9, 6, 0, 0, Math.PI * 2); ctx.fill();
+  } else { // tronco cortado
+    ctx.fillStyle = '#6d4c41'; ctx.fillRect(-19, -4, 38, 14); ctx.beginPath(); ctx.ellipse(0, 10, 19, 7, 0, 0, Math.PI); ctx.fill();
+    ctx.strokeStyle = '#4e342e'; ctx.lineWidth = 1; for (const sx of [-12, -4, 6, 13]) { ctx.beginPath(); ctx.moveTo(sx, 2); ctx.lineTo(sx + 1, 13); ctx.stroke(); }
+    ctx.fillStyle = '#d7b98c'; ctx.beginPath(); ctx.ellipse(0, -4, 19, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = '#a1887f'; ctx.lineWidth = 1; for (const r of [13, 8, 3.5]) { ctx.beginPath(); ctx.ellipse(0, -4, r, r * .47, 0, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+// Defensa mordida por una termita: aro de aserrín y segundos que le faltan
+function drawJam(t) {
+  const now = performance.now() / 1000;
+  ctx.save(); ctx.strokeStyle = '#a1887f'; ctx.lineWidth = 3; ctx.setLineDash([5, 4]); ctx.lineDashOffset = -now * 20;
+  circle(t.x, t.y + 4, 30); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#4e342ee0'; rrect(t.x - 17, t.y - 48, 34, 16, 8); ctx.fill();
+  ctx.font = '900 10px Fredoka, system-ui'; ctx.fillStyle = '#ffcc80'; ctx.fillText(Math.ceil(t.jamT) + 's', t.x, t.y - 40);
+  ctx.restore();
+}
+
 // Marca con un aro verde que late las defensas con las que se puede fusionar
 function drawTwins(t) {
   const now = performance.now() / 1000, pulse = .5 + Math.sin(now * 6) * .5;
@@ -2916,7 +3152,7 @@ function drawGhost({ x, y }) {
   if (G.swat) { ctx.fillStyle = '#ff525222'; circle(x, y, SWAT_RADIUS); ctx.fill(); ctx.setLineDash([6, 6]); ctx.strokeStyle = '#ff525299'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); return; }
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), px = (cx + .5) * CELL, py = (cy + .5) * CELL;
   if (G.placingMine) {
-    const ok = !onPath.has(cx + ',' + cy) && !isCake(cx, cy) && !G.towers.some(t => t.cx === cx && t.cy === cy) && !G.traps.some(t => t.cx === cx && t.cy === cy);
+    const ok = !onPath.has(cx + ',' + cy) && !isCake(cx, cy) && !BLOCKED.has(cx + ',' + cy) && !G.towers.some(t => t.cx === cx && t.cy === cy) && !G.traps.some(t => t.cx === cx && t.cy === cy);
     ctx.fillStyle = ok ? '#ffd34d33' : '#ff525244'; ctx.strokeStyle = ok ? '#ffd34d' : '#ff5252'; ctx.lineWidth = 2;
     rrect(cx * CELL + 3, cy * CELL + 3, CELL - 6, CELL - 6, 9); ctx.fill(); ctx.stroke();
     ctx.globalAlpha = .7; drawMine(px, py, 1, 0); ctx.globalAlpha = 1;
@@ -2933,7 +3169,7 @@ function drawGhost({ x, y }) {
     return;
   }
   const d = TOWERS[placed ? placed.kind : G.pick];
-  const ok = placed || (!onPath.has(cx + ',' + cy) && !isCake(cx, cy) && !mineAt(cx, cy) && G.coins >= d.cost);
+  const ok = placed || (!onPath.has(cx + ',' + cy) && !isCake(cx, cy) && !mineAt(cx, cy) && !BLOCKED.has(cx + ',' + cy) && G.coins >= d.cost);
   ctx.fillStyle = ok ? '#ffffff33' : '#ff525244'; ctx.strokeStyle = ok ? '#fff' : '#ff5252'; ctx.lineWidth = 2;
   circle(px, py, placed ? towerRange(placed) : d.range * G.range); ctx.fill(); ctx.stroke();
   if (!placed) { ctx.globalAlpha = .55; drawTower({ kind:placed ? placed.kind : G.pick, x:px, y:py, lvl:1 }); ctx.globalAlpha = 1; }
@@ -2946,7 +3182,17 @@ function hud() {
   $('xpBar').classList.toggle('ready', G.spins > 0);
   const xpT = $('xpBar').querySelector('span'), xpS = `Nivel ${G.xpLvl} · ${Math.floor(G.xp)}/${need}` + (G.spins ? ` · ¡${G.spins > 1 ? G.spins + ' tragaperras' : 'tragaperras'} al terminar la oleada!` : '');
   if (xpT.textContent !== xpS) xpT.textContent = xpS;
-  put('hCoins', I('coin') + G.coins); put('hWave', I('flag') + G.wave); put('hScore', I('star') + G.score);
+  put('hCoins', I('coin') + G.coins); put('hWave', I('flag') + G.wave); put('hScore', G.mode === 'reloj' ? I('fast') + fmtTime(G.time) : I('star') + G.score);
+  const teamKey = G.team.join();
+  if (hud.team !== teamKey) { // solo se ven las defensas del equipo, numeradas 1–5
+    hud.team = teamKey;
+    for (const b of $('shop').children) {
+      const k = b.dataset.k;
+      if (!TOWERS[k]) continue;
+      b.hidden = !G.team.includes(k);
+      const kb = b.querySelector('kbd'); if (kb) kb.textContent = G.team.indexOf(k) + 1;
+    }
+  }
   for (const b of $('shop').children) { b.classList.toggle('sel', b.dataset.k === G.pick && !G.swat); b.classList.toggle('poor', G.coins < ITEM(b.dataset.k).cost); b.classList.toggle('resist', resists(resKey(b.dataset.k))); }
   const t = G.sel;
   const k = t ? t.kind : G.pick, d = ITEM(k);
@@ -2954,9 +3200,9 @@ function hud() {
   const next = [...new Set(waveList(G.wave + 1))].map(e => ENEMIES[e]);
   const icons = air => next.filter(e => !!e.air === air).map(e => `<img class="bugIc" src="${BUG_ICONS[Object.keys(ENEMIES).find(n => ENEMIES[n] === e)]}" alt="${e.name}" title="${e.name}">`).join('');
   const sp = t && t.spec && SPECS[t.kind][t.spec];
-  const head = sp ? `<b>${d.name} · ${sp.n}</b>: ${sp.d}` : d ? `<b>${d.name}</b>: ${d.d} (${where})` : 'Elige una defensa <kbd>1–8</kbd> o trampa <kbd>Z X C</kbd> · <b>arrastra</b> una defensa sobre otra igual para <b>fusionarlas</b>';
+  const head = sp ? `<b>${d.name} · ${sp.n}</b>: ${sp.d}` : d ? `<b>${d.name}</b>: ${d.d} (${where})` : 'Elige una defensa <kbd>1–5</kbd> o trampa <kbd>Z X C</kbd> · <b>arrastra</b> una defensa sobre otra igual para <b>fusionarlas</b>';
   const resTag = k && resists(resKey(k)) ? ' · <b style="color:#ea80fc">La colonia resiste esto (−50%)</b>' : '';
-  const info = (G.daily ? `<span class="dailyTag">Diario: ${G.mod.n}</span> · ` : '') + head + resTag + ' &nbsp;·&nbsp; ' + (G.moving ? `${I('sell', 'sm')} Mudanza: vender devuelve todo` : `Próxima ${I('leaf', 'sm')}${icons(false)}` + (icons(true) ? ` ${I('wing', 'sm')}${icons(true)}` : '') + (next.some(e => e.boss) ? ' <b style="color:#ff8a80">¡JEFE!</b>' : ''));
+  const info = (G.daily ? `<span class="dailyTag">Diario: ${G.mod.n}</span> · ` : '') + head + resTag + ' &nbsp;·&nbsp; ' + (G.moving ? `${I('sell', 'sm')} Mudanza: vender devuelve todo` : `Próxima ${I('leaf', 'sm')}${icons(false)}` + (icons(true) ? ` ${I('wing', 'sm')}${icons(true)}` : '') + (next.some(e => e.boss) ? ' <b style="color:#ff8a80">¡JEFE!</b>' : '') + (mutFor(G.wave + 1) ? ` <b style="color:${mutFor(G.wave + 1).color}">· Mutación: ${mutFor(G.wave + 1).n}</b>` : ''));
   const shown = G.placingMine ? `${I('coin', 'sm')} <b>¡Ganaste una mina!</b> Toca una casilla de césped para ponerla` : G.draft ? `${I('path', 'sm')} <b>Dibuja tu camino</b>: arrastra desde el pastel (${G.draft.cells.length}/${G.draft.n}) · vuelve atrás para borrar` : info;
   if (shown !== hud.info) $('info').innerHTML = hud.info = shown;
   $('drawBar').hidden = !G.draft;
@@ -3020,7 +3266,7 @@ perkIcons();
 const BUG_ICONS = {};
 for (const k of Object.keys(ENEMIES)) {
   const c = document.createElement('canvas'); c.width = c.height = 72;
-  const z = { rata:1.05, aguila:1.25, mariposa:1.6, murcielago:1.5, ciempies:1.25, grillo:1.35 }[k] || 1.9;
+  const z = { rata:1.05, aguila:1.25, mariposa:1.6, murcielago:1.5, ciempies:1.25, grillo:1.35, saltamontes:1.2, insectopalo:1.25 }[k] || 1.9;
   withCtx(c.getContext('2d'), () => { ctx.translate(36, 36); ctx.rotate(-Math.PI / 4); ctx.scale(z, z); BUGS[k]({ t:1, w:.6 }); });
   BUG_ICONS[k] = c.toDataURL();
 }
@@ -3097,7 +3343,7 @@ function toggleFullscreen() {
 // Menú de pausa: solo si se está jugando y no hay otra ventana abierta
 function pause() {
   if (G.over || !$('overlay').hidden) return;
-  showOverlay(`<h1>${I('pause')} Pausa</h1><p><b>1–8</b> defensas · <b>Z X C</b> trampas · <b>Espacio</b> oleada · <b>U</b> fusionar · <b>V</b> vender<br><b>Q</b> palmazo · <b>Tab</b> velocidad · <b>M</b> sonido · <b>F</b> pantalla completa · <b>Esc</b> pausa</p><p><b>Combos descubiertos ${(META.combos || []).length}/${Object.keys(COMBOS).length}:</b><br>${Object.entries(COMBOS).map(([id, c]) => (META.combos || []).includes(id) ? `<b style="color:${c.color}">${c.n}</b>: ${c.d}` : '??? — sin descubrir').join('<br>')}</p>`, [
+  showOverlay(`<h1>${I('pause')} Pausa</h1><p><b>1–5</b> defensas · <b>Z X C</b> trampas · <b>Espacio</b> oleada · <b>U</b> fusionar · <b>V</b> vender<br><b>Q</b> palmazo · <b>Tab</b> velocidad · <b>M</b> sonido · <b>F</b> pantalla completa · <b>Esc</b> pausa</p><p><b>Combos descubiertos ${(META.combos || []).length}/${Object.keys(COMBOS).length}:</b><br>${Object.entries(COMBOS).map(([id, c]) => (META.combos || []).includes(id) ? `<b style="color:${c.color}">${c.n}</b>: ${c.d}` : '??? — sin descubrir').join('<br>')}</p>`, [
     [I('play') + ' Continuar', () => {}],
     [I('full') + (document.fullscreenElement ? ' Salir de pantalla completa' : ' Pantalla completa'), toggleFullscreen],
     [I(musicOn ? 'sound' : 'mute') + (musicOn ? ' Música: sí' : ' Música: no'), () => { musicOn = !musicOn; try { localStorage.setItem('pastel-music', musicOn ? '1' : '0'); } catch {} }],
@@ -3122,7 +3368,7 @@ addEventListener('keydown', e => {
   }
   const trap = Object.keys(TRAPS).find(t => TRAPS[t].key === k);
   if (trap) { G.pick = G.pick === trap ? null : trap; G.sel = null; G.swat = false; return; }
-  const n = parseInt(k, 10), kinds = Object.keys(TOWERS);
+  const n = parseInt(k, 10), kinds = G.team;
   if (n >= 1 && n <= kinds.length) { G.pick = G.pick === kinds[n - 1] ? null : kinds[n - 1]; G.sel = null; G.swat = false; }
   else if (k === ' ') { e.preventDefault(); startWave(); }
   else if (k === 'tab') { e.preventDefault(); G.speed = G.speed % 2 + 1; }
@@ -3133,6 +3379,45 @@ addEventListener('keydown', e => {
   else if (k === 'escape' || k === 'p') { if (G.sel || G.swat || G.pick) deselect(); else pause(); }
 });
 
+// Pantalla para elegir las 5 defensas de la partida. Si aún no hay más de 5 desbloqueadas, se salta.
+function chooseTeam(next, back = showMenu) {
+  const all = Object.keys(TOWERS), open = all.filter(towerOpen);
+  if (open.length <= TEAM_SIZE) { META.team = open; saveMeta(); return next(); }
+  let pick = teamNow();
+  const o = $('overlay');
+  o.className = ''; o.hidden = false; G.paused = true;
+  o.innerHTML = `<div id="fit" class="teamBox"><h1 class="sm">Elige tu equipo</h1>
+    <p>Lleva <b>${TEAM_SIZE} defensas</b> a la partida. Las trampas siempre van contigo.</p>
+    <div class="teamGrid">${all.map(k => {
+      const d = TOWERS[k], lock = !towerOpen(k);
+      return `<button class="teamCard ${lock ? 'locked' : ''}" data-k="${k}" ${lock ? 'disabled' : ''}><span class="hits">${d.hits !== 'air' ? I('leaf', 'sm') : ''}${d.hits !== 'ground' ? I('wing', 'sm') : ''}</span>
+        <img src="${ICONS[k]}" alt=""><b>${d.name}</b><small>${lock ? I('lock', 'sm') + ' ' + UNLOCK[k].d : d.d}</small></button>`;
+    }).join('')}</div>
+    <div class="teamMsg"></div>
+    <div class="storyBtns"><button id="teamBack">Volver</button><button id="teamRand">${I('slot')} Al azar</button><button id="teamGo">${I('play')} ¡A jugar!</button></div></div>`;
+  const update = () => {
+    const air = pick.some(hitsAir), ok = pick.length === TEAM_SIZE && air;
+    o.querySelectorAll('.teamCard').forEach(b => b.classList.toggle('on', pick.includes(b.dataset.k)));
+    o.querySelector('.teamMsg').innerHTML = `${pick.length}/${TEAM_SIZE} elegidas` + (pick.length === TEAM_SIZE && !air ? ` · <b>Lleva al menos una que ataque voladores ${I('wing', 'sm')}</b>` : '');
+    $('teamGo').disabled = !ok;
+    return ok;
+  };
+  o.querySelectorAll('.teamCard').forEach(b => b.onclick = () => {
+    const k = b.dataset.k;
+    if (pick.includes(k)) pick = pick.filter(x => x !== k);
+    else if (pick.length < TEAM_SIZE) pick = [...pick, k];
+    else return beep(200, .08);
+    beep(pick.includes(k) ? 700 : 450, .06, 'triangle', .06); update();
+  });
+  $('teamRand').onclick = () => { do pick = shuffle(open).slice(0, TEAM_SIZE); while (!pick.some(hitsAir)); beep(880, .06, 'triangle', .06); update(); };
+  $('teamBack').onclick = () => back();
+  $('teamGo').onclick = () => {
+    if (!update()) return;
+    META.team = all.filter(k => pick.includes(k)); saveMeta();
+    o.hidden = true; G.paused = false; next();
+  };
+  update(); fitOverlay();
+}
 function showMenu() {
 reset();
 document.body.classList.add('menu'); // en la presentación no se muestra el panel
@@ -3140,11 +3425,12 @@ showOverlay(`<div class="introHero"><img class="cakeHero" src="${CAKE_IMG}" alt=
   <h1 class="logo">¡Salva el<span>pastel!</span></h1>
   <div class="heroRow"><img src="${ICONS.tenedor}" alt=""><img src="${ICONS.palomita}" alt=""><img src="${ICONS.raqueta}" alt=""><span class="vs">VS</span><img class="bug" src="${BUG_ICONS.hormiga}" alt=""><img class="bug" src="${BUG_ICONS.abeja}" alt=""><img class="bug" src="${BUG_ICONS.rata}" alt=""></div></div>
   <div class="introInfo">
-  <div class="keys"><kbd>1–8</kbd> defensas · <kbd>Z X C</kbd> trampas · <kbd>Espacio</kbd> oleada · <kbd>Esc</kbd> pausa</div>
+  <div class="keys"><kbd>1–5</kbd> defensas · <kbd>Z X C</kbd> trampas · <kbd>Espacio</kbd> oleada · <kbd>Esc</kbd> pausa</div>
   ${best ? `<div class="recordPill">${I('trophy')} Récord: ${best}</div>` : ''}</div>`,
   [[I('flag') + ' Campaña', () => { ensureAudio(); campaignMap(); }],
-   [I('play') + ' Modo infinito', () => { document.body.classList.remove('menu'); ensureAudio(); }],
-   [`${I('flag')} Desafío diario: ${dailyMod().n}${dailyBest() ? ` · hoy ${dailyBest()}` : ''}`, startDaily],
+   [I('play') + ' Modo infinito', () => { ensureAudio(); chooseTeam(() => { reset(); G.paused = false; document.body.classList.remove('menu'); }); }],
+   [I('star') + ' Modos de juego', () => { ensureAudio(); modesMenu(); }],
+   [`${I('flag')} Desafío diario: ${dailyMod().n}${dailyBest() ? ` · hoy ${dailyBest()}` : ''}`, () => chooseTeam(startDaily)],
    [`${I('cherry')} Mejoras · ${META.cherries}`, () => metaShop()],
    [`${I('trophy')} Colección · ${(META.ach || []).length}/${ACH.length}`, () => collection()]]);
 $('overlay').classList.add('intro');
@@ -3158,6 +3444,7 @@ showMenu();
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (G.mode === 'reloj' && G.wave > 0 && !G.paused && !G.over) G.time += dt;
   for (let i = 0, n = gameSpeed(); i < n; i++) update(dt);
   if (!G.paused) {
     for (const e of G.fx) { e.t -= dt; if (e.p) { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 260 * dt; } else if (!e.ring && !e.flash && !e.banner && !e.dead) e.y -= 30 * dt; }
